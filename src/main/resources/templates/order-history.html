@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Siddhi - Order History</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body { background-color: #f8f9fa; }
+        .navbar { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); }
+        .card { border: none; border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+        .badge-complete { background-color: #28a745; }
+        .badge-rejected { background-color: #dc3545; }
+        .badge-cancelled { background-color: #6c757d; }
+        .table { font-size: 0.9em; }
+        .filter-section { background-color: #f8f9fa; padding: 15px; border-radius: 5px; margin-bottom: 20px; }
+    </style>
+</head>
+<body>
+<nav class="navbar navbar-dark">
+    <div class="container-fluid">
+        <a class="navbar-brand" href="/trade/dashboard">
+            <i class="fas fa-chart-line"></i> Siddhi Trading Platform
+        </a>
+        <div class="d-flex">
+            <a href="/trade/dashboard" class="btn btn-outline-light btn-sm me-2">
+                <i class="fas fa-home"></i> Dashboard
+            </a>
+            <a href="/trade/open-orders" class="btn btn-outline-light btn-sm me-2">
+                <i class="fas fa-clock"></i> Open Orders
+            </a>
+            <a href="/trade/positions" class="btn btn-outline-light btn-sm">
+                <i class="fas fa-briefcase"></i> Positions
+            </a>
+        </div>
+    </div>
+</nav>
+
+<div class="container-fluid mt-4">
+    <div class="row">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header bg-primary text-white">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <h5 class="mb-0">
+                            <i class="fas fa-history"></i> Order History
+                            <span class="badge bg-light text-dark ms-2" id="historyCount">0</span>
+                        </h5>
+                        <button class="btn btn-sm btn-light" onclick="loadOrderHistory()">
+                            <i class="fas fa-refresh"></i> Refresh
+                        </button>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <!-- Filter Section -->
+                    <div class="filter-section">
+                        <div class="row">
+                            <div class="col-md-3">
+                                <label class="form-label">Status</label>
+                                <select class="form-select" id="filterStatus" onchange="applyFilters()">
+                                    <option value="ALL">All</option>
+                                    <option value="COMPLETE">Completed</option>
+                                    <option value="REJECTED">Rejected</option>
+                                    <option value="CANCELLED">Cancelled</option>
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">Transaction Type</label>
+                                <select class="form-select" id="filterType" onchange="applyFilters()">
+                                    <option value="ALL">All</option>
+                                    <option value="BUY">Buy</option>
+                                    <option value="SELL">Sell</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">Search Symbol</label>
+                                <input type="text" class="form-control" id="searchSymbol"
+                                       placeholder="Search by symbol..." onkeyup="applyFilters()">
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label">&nbsp;</label>
+                                <button class="btn btn-secondary w-100" onclick="clearFilters()">
+                                    <i class="fas fa-eraser"></i> Clear
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="table-responsive">
+                        <table class="table table-hover">
+                            <thead class="table-light">
+                            <tr>
+                                <th>Order Time</th>
+                                <th>Order ID</th>
+                                <th>Symbol</th>
+                                <th>Type</th>
+                                <th>Order Type</th>
+                                <th>Qty</th>
+                                <th>Filled</th>
+                                <th>Price</th>
+                                <th>Avg Price</th>
+                                <th>Status</th>
+                                <th>Remarks</th>
+                            </tr>
+                            </thead>
+                            <tbody id="historyBody">
+                            <tr>
+                                <td colspan="11" class="text-center">
+                                    <div class="spinner-border text-primary" role="status">
+                                        <span class="visually-hidden">Loading...</span>
+                                    </div>
+                                    <p class="mt-2">Loading order history...</p>
+                                </td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+    let allOrders = [];
+    let filteredOrders = [];
+
+    document.addEventListener('DOMContentLoaded', function() {
+        loadOrderHistory();
+    });
+
+    function loadOrderHistory() {
+        fetch('/trade/api/order-history')
+            .then(response => response.json())
+            .then(orders => {
+                allOrders = orders;
+                applyFilters();
+            })
+            .catch(error => {
+                console.error('Error loading order history:', error);
+                showError('Failed to load order history');
+            });
+    }
+
+    function applyFilters() {
+        const statusFilter = document.getElementById('filterStatus').value;
+        const typeFilter = document.getElementById('filterType').value;
+        const searchSymbol = document.getElementById('searchSymbol').value.toLowerCase();
+
+        filteredOrders = allOrders.filter(order => {
+            const statusMatch = statusFilter === 'ALL' || order.status === statusFilter;
+            const typeMatch = typeFilter === 'ALL' || order.transactionType === typeFilter;
+            const symbolMatch = !searchSymbol ||
+                order.tradingSymbol.toLowerCase().includes(searchSymbol);
+
+            return statusMatch && typeMatch && symbolMatch;
+        });
+
+        displayOrderHistory(filteredOrders);
+    }
+
+    function clearFilters() {
+        document.getElementById('filterStatus').value = 'ALL';
+        document.getElementById('filterType').value = 'ALL';
+        document.getElementById('searchSymbol').value = '';
+        applyFilters();
+    }
+
+    function displayOrderHistory(orders) {
+        const tbody = document.getElementById('historyBody');
+        const countBadge = document.getElementById('historyCount');
+
+        countBadge.textContent = orders.length;
+
+        if (!orders || orders.length === 0) {
+            tbody.innerHTML = `
+                    <tr>
+                        <td colspan="11" class="text-center p-5">
+                            <i class="fas fa-inbox fa-3x text-muted mb-3"></i>
+                            <p class="text-muted">No orders found</p>
+                        </td>
+                    </tr>
+                `;
+            return;
+        }
+
+        let html = '';
+        orders.forEach(order => {
+            const orderTime = new Date(order.orderTime).toLocaleString();
+            let statusClass = '';
+            let statusIcon = '';
+
+            switch(order.status) {
+                case 'COMPLETE':
+                    statusClass = 'badge-complete';
+                    statusIcon = 'fa-check-circle';
+                    break;
+                case 'REJECTED':
+                    statusClass = 'badge-rejected';
+                    statusIcon = 'fa-times-circle';
+                    break;
+                case 'CANCELLED':
+                    statusClass = 'badge-cancelled';
+                    statusIcon = 'fa-ban';
+                    break;
+            }
+
+            html += `
+                    <tr>
+                        <td>${orderTime}</td>
+                        <td><small>${order.orderId}</small></td>
+                        <td><strong>${order.tradingSymbol}</strong></td>
+                        <td>
+                            <span class="badge ${order.transactionType === 'BUY' ? 'bg-success' : 'bg-danger'}">
+                                ${order.transactionType}
+                            </span>
+                        </td>
+                        <td>${order.orderType}</td>
+                        <td>${order.quantity}</td>
+                        <td>${order.filledQuantity || 0}</td>
+                        <td>₹${order.price ? order.price.toFixed(2) : 'Market'}</td>
+                        <td>₹${order.averagePrice ? order.averagePrice.toFixed(2) : '-'}</td>
+                        <td>
+                            <span class="badge ${statusClass}">
+                                <i class="fas ${statusIcon}"></i> ${order.status}
+                            </span>
+                        </td>
+                        <td>
+                            <small class="text-muted">
+                                ${order.rejectReason || order.remarks || '-'}
+                            </small>
+                        </td>
+                    </tr>
+                `;
+        });
+
+        tbody.innerHTML = html;
+    }
+
+    function showError(message) {
+        const tbody = document.getElementById('historyBody');
+        tbody.innerHTML = `
+                <tr>
+                    <td colspan="11" class="text-center text-danger">
+                        <i class="fas fa-exclamation-triangle fa-2x mb-2"></i>
+                        <p>${message}</p>
+                    </td>
+                </tr>
+            `;
+    }
+</script>
+</body>
+</html>
